@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     OTE_WEBHOOK_TOKEN: str = os.getenv("OTE_WEBHOOK_TOKEN", "")
     OTE_ARCHIVE_ENABLED: bool = os.getenv("OTE_ARCHIVE_ENABLED", "false").lower() == "true"
     OTE_ARCHIVE_PREFIX: str = os.getenv("OTE_ARCHIVE_PREFIX", "ote/incoming")
+    # One <device_id>.json per sensor with the hardware serial it sends as ?SN=. Not under
+    # OTE_ARCHIVE_PREFIX: the compaction takes everything there as frames and deletes it.
+    OTE_DEVICES_PREFIX: str = os.getenv("OTE_DEVICES_PREFIX", "ote/devices")
     OTE_FLUSH_SECONDS: int = int(os.getenv("OTE_FLUSH_SECONDS", "60"))
     # The memory guarantee: 4 MB x 36 sensors = 144 MB. With half-hour windows the
     # buffer reached 1.5 GB and the pod, capped at 600 MB, would have been OOM-killed.

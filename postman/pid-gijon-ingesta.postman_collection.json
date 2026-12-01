@@ -250,6 +250,12 @@
               ],
               "query": [
                 {
+                  "key": "SN",
+                  "value": "",
+                  "description": "Número de serie del equipo. Se publica como `serialNumberHW` en las entidades del LIDAR. Si no son letras, números, `.`, `_` o `-` (máximo 64), se ignora sin rechazar la trama.",
+                  "disabled": true
+                },
+                {
                   "key": "t",
                   "value": "",
                   "description": "Secreto compartido, alternativa a la cabecera `X-OTE-Token` para emisores que solo permiten configurar la URL.",

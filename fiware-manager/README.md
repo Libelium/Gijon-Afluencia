@@ -43,6 +43,10 @@ Es el camino crítico de este componente y tiene un diseño deliberado:
   `?t=` para emisores que solo permiten configurar la URL.
 - `device_id` viene de la URL y acaba en la clave del objeto: se sanea para que una
   ruta manipulada no pueda escapar del prefijo.
+- El sensor manda su número de serie en `?SN=`. Se guarda, solo cuando cambia, en
+  `OTE_DEVICES_PREFIX/<device_id>.json` (`ote/devices` por defecto), y `predictions` lo
+  publica como `serialNumberHW` en las entidades del LIDAR. Un `SN` que no sean letras,
+  números, `.`, `_` o `-` (máximo 64) se ignora, sin rechazar la trama.
 
 ## Estructura
 

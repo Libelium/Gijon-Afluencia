@@ -299,6 +299,17 @@ paths:
           type: string
           title: Device Id
         description: Identificador del sensor. Acaba en la clave del objeto archivado.
+      - name: SN
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sn
+        description: Número de serie del equipo. Se publica como `serialNumberHW` en las entidades
+          del LIDAR. Si no son letras, números, `.`, `_` o `-` (máximo 64), se ignora sin rechazar
+          la trama.
       - name: X-OTE-Token
         in: header
         required: false

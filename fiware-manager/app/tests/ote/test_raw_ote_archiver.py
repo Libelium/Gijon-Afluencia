@@ -189,3 +189,62 @@ class TestFailureModes:
         assert len(kept) <= 300 // 4
         # ...and what survives is the tail, the most recent frames.
         assert kept[-1] == "099"
+
+
+class TestHardwareSerial:
+    """The sensors identify their hardware with ?SN=; predictions publishes it on the device entity."""
+
+    def _serial(self, storage, device_id="L20"):
+        return json.loads(storage.objects[f"ote/devices/{device_id}.json"])
+
+    def test_the_serial_is_written_next_to_the_frames(self, archiver, storage):
+        archiver.add("L20", FRAME, serial_number_hw="T9ARYZ014424EZF")
+        archiver.flush("L20")
+        assert self._serial(storage) == {"serialNumberHW": "T9ARYZ014424EZF"}
+
+    def test_outside_the_staging_prefix_so_the_compaction_never_takes_it_for_frames(
+            self, archiver, storage):
+        archiver.add("L20", FRAME, serial_number_hw="T9ARYZ014424EZF")
+        archiver.flush("L20")
+        assert [k for k in storage.objects if k.startswith("ote/devices/")] == ["ote/devices/L20.json"]
+        assert all(not k.startswith("ote/devices/") for k in storage.objects
+                   if k.startswith(archiver.prefix + "/"))
+
+    def test_it_is_only_rewritten_when_it_changes(self, archiver, storage):
+        archiver.add("L20", FRAME, serial_number_hw="T9ARYZ014424EZF")
+        archiver.flush("L20")
+        del storage.objects["ote/devices/L20.json"]
+
+        archiver.add("L20", FRAME, serial_number_hw="T9ARYZ014424EZF")
+        archiver.flush("L20")
+        assert "ote/devices/L20.json" not in storage.objects
+
+        archiver.add("L20", FRAME, serial_number_hw="T9ARYZ999999XXX")
+        archiver.flush("L20")
+        assert self._serial(storage) == {"serialNumberHW": "T9ARYZ999999XXX"}
+
+    def test_without_sn_nothing_is_written(self, archiver, storage):
+        archiver.add("L20", FRAME)
+        archiver.flush("L20")
+        assert not any(k.startswith("ote/devices/") for k in storage.objects)
+
+    def test_a_malformed_sn_is_ignored_but_the_frame_is_kept(self, archiver, storage):
+        archiver.add("L20", FRAME, serial_number_hw='T9"}, {"x": 1')
+        key = archiver.flush("L20")
+        assert key in storage.objects
+        assert not any(k.startswith("ote/devices/") for k in storage.objects)
+
+    def test_the_serial_file_uses_the_same_sanitised_id_as_the_frames(self, archiver, storage):
+        archiver.add("../L20", FRAME, serial_number_hw="T9ARYZ014424EZF")
+        archiver.flush(sanitize_device_id("../L20"))
+        assert self._serial(storage) == {"serialNumberHW": "T9ARYZ014424EZF"}
+
+    def test_a_failed_write_is_retried_on_the_next_flush(self, archiver, storage):
+        storage.fail = True
+        archiver.add("L20", FRAME, serial_number_hw="T9ARYZ014424EZF")
+        archiver.flush("L20")
+        storage.fail = False
+
+        archiver.add("L20", FRAME)
+        archiver.flush("L20")
+        assert self._serial(storage) == {"serialNumberHW": "T9ARYZ014424EZF"}
