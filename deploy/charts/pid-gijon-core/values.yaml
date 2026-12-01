@@ -1426,6 +1426,8 @@ components:
       # LOCAL_SECURE: "false"
       # Debe coincidir con OTE_ARCHIVE_PREFIX de fiwareManager.
       OTE_INCOMING_PREFIX: ote/incoming
+      # Debe coincidir con OTE_DEVICES_PREFIX de fiwareManager.
+      OTE_DEVICES_PREFIX: ote/devices
       FIWARE_TENANT: <CHANGE_ME>
       FIWARE_SCOPE: /
       QUEUES_CONSUMER_USER_ID: <CHANGE_ME>  # user_id de la cuenta de servicio de integraciones

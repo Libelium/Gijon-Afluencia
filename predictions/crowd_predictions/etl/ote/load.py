@@ -34,8 +34,10 @@ def _timestamp(window_start) -> str:
 
 class OteLoad:
     def __init__(self, zone_metrics: dict, device_metrics: dict, window_start,
-                 output_dir: str = None, observed_metrics: dict = None):
+                 output_dir: str = None, observed_metrics: dict = None, serials: dict = None):
         self.zone_metrics = zone_metrics
+        # device_id -> hardware serial (?SN= of the sensor), see device_serials.py.
+        self.serials = serials or {}
         # Per-sensor crowd metrics, apart from the device's health: the two answer
         # different questions and only one of them is withheld when a window is suspect.
         self.observed_metrics = observed_metrics or {}
@@ -89,6 +91,7 @@ class OteLoad:
                 **attributes,
             }
             self._add_lidar_location(row, device_id)
+            self._add_serial(row, device_id)
             exported.append(self._write(output_path, row))
 
         for device_id, attributes in sorted(self.device_metrics.items()):
@@ -102,9 +105,16 @@ class OteLoad:
                 **attributes,
             }
             self._add_lidar_location(row, device_id)
+            self._add_serial(row, device_id)
             exported.append(self._write(output_path, row))
 
         return exported
+
+    def _add_serial(self, row: dict, device_id: str) -> None:
+        # Only when known: an empty CSV cell would overwrite a serial already published.
+        serial = self.serials.get(device_id)
+        if serial:
+            row["serialNumberHW"] = serial
 
     @staticmethod
     def _add_lidar_location(row: dict, device_id: str) -> None:

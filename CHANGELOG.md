@@ -10,6 +10,12 @@ manifiesto (`pyproject.toml`, `composer.json`); la versión de esta página es l
 
 ### Añadido
 
+- **Número de serie de los LIDAR en sus entidades.** Los sensores mandan su número de serie en
+  la URL del webhook (`/api/v1/ote/L20?SN=T9ARYZ014424EZF`). fiware-manager lo guarda en
+  `ote/devices/<sensor>.json` y `predictions` lo publica como `serialNumberHW` en
+  `CrowdFlowLidarDevice` y `CrowdFlowLidarObserved`. El prefijo se configura con
+  `OTE_DEVICES_PREFIX`, igual en los dos componentes. Un sensor que no lo manda publica como
+  antes.
 - **Aforo máximo de una zona editable desde su ficha.** La ficha de una zona (la combinada y su
   gemela del LIDAR) tiene el botón «Aforo máximo», para quien puede modificarla: se escribe en
   personas, se guarda como su propiedad `maxCapacity` y se puede quitar. Es el aforo con el que el

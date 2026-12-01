@@ -203,6 +203,9 @@ DEFAULT_OTE_RAW_PREFIX = "ote/raw"
 # Its OWN prefix and not next to the archived object: recover() lists every manifest on
 # every run, and beside the data that means walking the whole history to find a handful.
 DEFAULT_OTE_MANIFEST_PREFIX = "ote/manifests"
+# fiware-manager writes <prefix>/<device_id>.json with the hardware serial the sensor sends
+# as ?SN=. Must match its OTE_DEVICES_PREFIX.
+DEFAULT_OTE_DEVICES_PREFIX = "ote/devices"
 # Where the deployment's own zones.json lives (see zones_config.py). Under ote/
 # because the zones ARE the LIDAR installation; segregated by tenant/scope inside.
 DEFAULT_OTE_ZONES_PREFIX = "ote/zones"
@@ -467,6 +470,7 @@ class OteSettings(EnvSettings):
     OTE_INCOMING_PREFIX: str = DEFAULT_OTE_INCOMING_PREFIX
     OTE_RAW_PREFIX: str = DEFAULT_OTE_RAW_PREFIX
     OTE_MANIFEST_PREFIX: str = DEFAULT_OTE_MANIFEST_PREFIX
+    OTE_DEVICES_PREFIX: str = DEFAULT_OTE_DEVICES_PREFIX
     OTE_ZONES_PREFIX: str = DEFAULT_OTE_ZONES_PREFIX
     OTE_WINDOW_SECONDS: int = DEFAULT_OTE_WINDOW_SECONDS
     OTE_READ_MARGIN_SECONDS: int = DEFAULT_OTE_READ_MARGIN_SECONDS

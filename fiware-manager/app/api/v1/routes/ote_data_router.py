@@ -56,7 +56,8 @@ async def ote_ingest(device_id: str, request: Request):
         return Response(status_code=401)
 
     try:
-        archiver.add(device_id, await request.body())
+        archiver.add(device_id, await request.body(),
+                     serial_number_hw=request.query_params.get("SN"))
     except Exception as e:
         # 200 even on failure: a non-2xx makes the sender retry and duplicate the frame.
         log.error("OTE ingest: could not queue frame for %s: %s", device_id, e)

@@ -15,6 +15,7 @@ from crowd_predictions.config import settings
 from crowd_predictions.config.config import get_storage
 from crowd_predictions.etl.base_etl import BaseETL
 from crowd_predictions.etl.ote.compact_archive import CompactionIncomplete, compact_archive, recover
+from crowd_predictions.etl.ote.device_serials import read_serials
 from crowd_predictions.etl.ote.extract import OteExtract
 from crowd_predictions.etl.ote.load import OteLoad
 from crowd_predictions.etl.ote.transform import (
@@ -104,10 +105,11 @@ class OteETL(BaseETL):
         or the read was broken, so they have to go out precisely when things went wrong.
         """
         trustworthy = self._window_is_trustworthy()
+        serials = read_serials(self.extractor.storage, sorted(self.device_metrics))
         self.loader = OteLoad({} if trustworthy is False else self.zone_metrics,
                               self.device_metrics, self.window[0], output_dir=self.output_dir,
                               observed_metrics={} if trustworthy is False
-                              else self.observed_metrics)
+                              else self.observed_metrics, serials=serials)
         return self.loader.load() and trustworthy
 
     def _window_is_trustworthy(self) -> bool:

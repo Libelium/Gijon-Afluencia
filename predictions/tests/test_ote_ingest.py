@@ -842,3 +842,61 @@ def test_load_publishes_the_zone_outline_when_zones_json_has_one(monkeypatch):
             [20.001, 10.001], [20.003, 10.001], [20.003, 10.003], [20.001, 10.001]]]}
     finally:
         shutil.rmtree(output_dir, ignore_errors=True)
+
+
+# --- Hardware serial (?SN= of the sensor) ---------------------------------------
+
+def test_load_publishes_the_hardware_serial_on_the_device_and_observed_entities():
+    output_dir = tempfile.mkdtemp()
+    try:
+        census = {"L1": _census([(0, 1)]), "L2": _census([(0, 1)])}
+        loader = OteLoad({}, device_metrics(census, WINDOW), WINDOW_START, output_dir=output_dir,
+                         observed_metrics={"L1": {"totalCount": 1}, "L2": {"totalCount": 1}},
+                         serials={"L1": "T9ARYZ014424EZF"})
+
+        rows = {pd.read_csv(path)["urn"].iloc[0]: pd.read_csv(path)
+                for path in loader.export_csvs()}
+
+        for urn in ("urn:ngsi-ld:CrowdFlowLidarDevice:L1", "urn:ngsi-ld:CrowdFlowLidarObserved:L1"):
+            assert rows[urn]["serialNumberHW"].iloc[0] == "T9ARYZ014424EZF"
+        # No column at all without a serial: an empty cell would wipe one already published.
+        for urn in ("urn:ngsi-ld:CrowdFlowLidarDevice:L2", "urn:ngsi-ld:CrowdFlowLidarObserved:L2"):
+            assert "serialNumberHW" not in rows[urn].columns
+    finally:
+        shutil.rmtree(output_dir, ignore_errors=True)
+
+
+def test_read_serials_takes_what_fiware_manager_wrote_and_skips_the_rest():
+    from crowd_predictions.etl.ote.device_serials import read_serials
+
+    storage = _FakeByteStorage({
+        "ote/devices/L1.json": b'{"serialNumberHW": "T9ARYZ014424EZF"}',
+        "ote/devices/L2.json": b"not json",
+        "ote/devices/L3.json": b'{"serialNumberHW": ""}',
+    })
+
+    assert read_serials(storage, ["L1", "L2", "L3", "L4"], prefix="ote/devices") == {
+        "L1": "T9ARYZ014424EZF"}
+
+
+def test_the_etl_publishes_the_serial_stored_for_the_sensor(monkeypatch):
+    from crowd_predictions.etl.ote import load as load_module
+
+    monkeypatch.setattr(load_module, "upload_csv_files",
+                        lambda files: {"successful": files, "failed": []})
+    output_dir = tempfile.mkdtemp()
+    try:
+        storage = _FakeByteStorage({
+            _archived("L1", 0, 60): _dump_bytes(_raw_line(0, ["p1"]), _raw_line(60, ["p1"])),
+            "ote/devices/L1.json": b'{"serialNumberHW": "T9ARYZ014424EZF"}',
+        })
+        etl = OteETL(WINDOW_START, WINDOW_END, storage=storage, output_dir=output_dir)
+        etl.device_ids = ["L1"]
+        etl.extract()
+        etl.transform()
+        etl.load()
+
+        device_csv = next(path for path in etl.loader.exported_files if "LidarDevice" in path)
+        assert pd.read_csv(device_csv)["serialNumberHW"].iloc[0] == "T9ARYZ014424EZF"
+    finally:
+        shutil.rmtree(output_dir, ignore_errors=True)

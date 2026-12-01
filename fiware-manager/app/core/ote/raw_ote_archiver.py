@@ -4,6 +4,7 @@ NDJSON object per device and window; the ingest cron consolidates them under
 1.5 GB in a 600 MB pod."""
 
 import gzip
+import json
 import os
 import re
 import threading
@@ -19,6 +20,9 @@ from app.core.ote.storage import ObjectStorage, get_storage
 # `device_id` comes from the URL and ends up in the object key: collapse anything not
 # path-safe so a crafted path cannot escape the prefix.
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+# The hardware serial (?SN=) ends up as an entity attribute: anything else is not a serial.
+_SERIAL = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 # Worker wake-up interval, not the flush interval (OTE_FLUSH_SECONDS, per device).
 _TICK_SECONDS = 5.0
@@ -117,9 +121,12 @@ class RawArchiver:
                  prefix: Optional[str] = None,
                  flush_seconds: Optional[int] = None,
                  flush_max_bytes: Optional[int] = None,
-                 max_buffer_bytes: Optional[int] = None):
+                 max_buffer_bytes: Optional[int] = None,
+                 devices_prefix: Optional[str] = None):
         self._storage = storage
         self.prefix = (prefix if prefix is not None else settings.OTE_ARCHIVE_PREFIX).strip("/")
+        self.devices_prefix = (devices_prefix if devices_prefix is not None
+                               else settings.OTE_DEVICES_PREFIX).strip("/")
         self.flush_seconds = flush_seconds or settings.OTE_FLUSH_SECONDS
         self.flush_max_bytes = flush_max_bytes or settings.OTE_FLUSH_MAX_BYTES
         self.max_buffer_bytes = max_buffer_bytes or settings.OTE_MAX_BUFFER_BYTES
@@ -128,6 +135,9 @@ class RawArchiver:
         self._lines: dict[str, list[bytes]] = {}
         self._bytes: dict[str, int] = {}
         self._opened_at: dict[str, float] = {}
+        # Last serial seen per device, and the last one written, so it is uploaded on change only.
+        self._serials: dict[str, str] = {}
+        self._written_serials: dict[str, str] = {}
         self._seq = 0
         self._dropped = 0
         self._archived = 0
@@ -138,13 +148,16 @@ class RawArchiver:
 
     # ---------------------------------------------------------------- ingest
 
-    def add(self, device_id: str, body: bytes, now: Optional[float] = None) -> None:
+    def add(self, device_id: str, body: bytes, now: Optional[float] = None,
+            serial_number_hw: Optional[str] = None) -> None:
         """Queues one frame: called from the request handler, so no parsing and no I/O."""
+        key = sanitize_device_id(device_id)
+        if serial_number_hw is not None:
+            self._remember_serial(key, serial_number_hw)
         line = decode_body(body)
         if line is None:
             self._undecodable += 1
             return
-        key = sanitize_device_id(device_id)
         now = time.time() if now is None else now
 
         with self._lock:
@@ -163,6 +176,14 @@ class RawArchiver:
                     log.error("OTE archive: buffer for %s over %d bytes — dropping oldest "
                               "frames (%d dropped so far)", key, self.max_buffer_bytes,
                               self._dropped)
+
+    def _remember_serial(self, device_id: str, serial: str) -> None:
+        serial = serial.strip()
+        if not _SERIAL.match(serial):
+            log.warning("OTE ingest: ignoring malformed SN %r for device %s", serial[:80], device_id)
+            return
+        with self._lock:
+            self._serials[device_id] = serial
 
     # ----------------------------------------------------------------- flush
 
@@ -206,7 +227,23 @@ class RawArchiver:
         self._archived += len(lines)
         log.info("OTE archive: %s — %d frames, %d bytes gzipped (%d archived in total)",
                  key, len(lines), len(payload), self._archived)
+        self._write_serial(storage, device_id)
         return key
+
+    def _write_serial(self, storage: ObjectStorage, device_id: str) -> None:
+        with self._lock:
+            serial = self._serials.get(device_id)
+        if serial is None or self._written_serials.get(device_id) == serial:
+            return
+        key = f"{self.devices_prefix}/{device_id}.json"
+        try:
+            storage.put(key, json.dumps({"serialNumberHW": serial}).encode("utf-8"))
+        except Exception as e:
+            # Not marked as written, so the next flush retries it.
+            log.error("OTE archive: could not write the serial of %s to %s: %s", device_id, key, e)
+            return
+        self._written_serials[device_id] = serial
+        log.info("OTE archive: serial of %s is %s (%s)", device_id, serial, key)
 
     def flush_all(self, now: Optional[float] = None) -> list[str]:
         with self._lock:
