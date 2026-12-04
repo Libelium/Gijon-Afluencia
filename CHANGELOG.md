@@ -253,6 +253,12 @@ manifiesto (`pyproject.toml`, `composer.json`); la versión de esta página es l
 
 ### Corregido
 
+- **Las zonas que solo tienen LIDAR vuelven a actualizar su aforo.** En el mapa de calor de
+  zonas, una zona sin Smart Spot se quedaba en el primer valor que tuvo, normalmente cero. La
+  fusión leía el aforo del LIDAR del broker, y allí solo llega la primera hora de cada zona: la
+  importación de CSV con la que se publica solo escribe en el broker al crear la entidad. Ahora
+  lo lee de la serie temporal, igual que los Smart Spot. Las zonas mixtas no lo notaban porque,
+  sin lectura del LIDAR, usaban los Smart Spot.
 - **Las coordenadas van con punto decimal.** En la columna «Coordenadas» de las tablas de los
   mapas, y en su descarga en CSV, la coma decimal se confundía con la coma que separa latitud y
   longitud («43,54503, -5,66262»). Ahora se escriben con punto («43.54503, -5.66262»), como las

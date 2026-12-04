@@ -155,20 +155,20 @@ DEFAULT_ANOMALY_REGIME_SHIFT_HOURS = 3.0
 DEFAULT_ANOMALY_LOOKBACK_DAYS = 3
 
 # PROVISIONAL, same reason as DEFAULT_PREDICTION_ENTITY_TYPE: the datamodel
-# documentation marks these names as not fixed in the platform yet. Published by an ETL
-# outside this repo, one entity per zone per window - see helpers/lidar_zone_history.py.
+# documentation marks these names as not fixed in the platform yet. Published by etl/ote,
+# one sample per zone per window - see helpers/lidar_zone_history.py.
 DEFAULT_LIDAR_ZONE_ENTITY_TYPE = "CrowdFlowLidarZone"
 # totalConcurrentMax, NEVER totalCount: aforo (simultaneous), not afluencia (cumulative) -
 # see the aforo/afluencia note in lidar_estimation.py. Also provisional/configurable in case
 # the attribute name changes before the entity type is fixed.
 DEFAULT_LIDAR_ZONE_CONCURRENT_ATTR = "totalConcurrentMax"
 # How old a CrowdFlowLidarZone reading may be before it stops counting as "this
-# window". The broker serves the last value for ever, so without this a stopped
-# upstream ETL keeps the fusion publishing a frozen occupancy as "measured".
+# window". Without it, the last sample of a stopped etl/ote keeps the fusion publishing a
+# frozen occupancy as "measured".
 #
 # THREE HOURS, and the number is not arbitrary: that ETL runs HOURLY and stamps each
 # sample with the START of its window, not with the publish instant. So the freshest
-# possible reading is already up to 60 min old by observedAt, plus its own processing
+# possible reading is already up to 60 min old by its timestamp, plus its own processing
 # lag - anything at or below 60 here would discard every reading and blank the LIDAR
 # side permanently. This leaves room for two missed windows before crying wolf.
 # 0 disables the check.
