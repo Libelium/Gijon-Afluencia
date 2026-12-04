@@ -1,180 +1,110 @@
 """
-Tests for helpers/lidar_zone_history.py - the snapshot read of CrowdFlowLidarZone
-entities that feeds the LIDAR side of the fusion (etl/crowd/extract.py,
-DATA_SOURCE=real).
+Tests for helpers/lidar_zone_history.py - the read of CrowdFlowLidarZone that feeds the
+LIDAR side of the fusion (etl/crowd/extract.py, DATA_SOURCE=real).
 
-NO NETWORK: requests.get is patched, same pattern as tests/test_aether.py.
+NO NETWORK: aether.get_time_series_as_dataframe is patched with the DataFrame shape it
+returns, [timestamp, device_id, measure_name, value].
 """
 
 import os
 from datetime import datetime
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
+import pandas as pd
+
+from crowd_predictions.helpers import lidar_zone_history
 from crowd_predictions.helpers.lidar_zone_history import (load_lidar_zone_counts,
                                                           load_lidar_zone_readings)
+from crowd_predictions.zones_config import ZONES
 
-AETHER_ENV = {
-    "AETHER_LINK_URL": "https://aether.example",
-    "FIWARE_TENANT": "demo_tenant",
-    "FIWARE_SCOPE": "/",
-}
+NOW = datetime(2026, 8, 12, 12, 5)
+SERIES = "crowd_predictions.helpers.aether.get_time_series_as_dataframe"
 
 
-def _response(payload, status_code=200):
-    mock = MagicMock()
-    mock.status_code = status_code
-    mock.json.return_value = payload
-    mock.raise_for_status.return_value = None
-    return mock
+def _urn(zone_id, etype="CrowdFlowLidarZone"):
+    return f"urn:ngsi-ld:{etype}:{zone_id}"
 
 
-def test_reads_normalized_ngsi_ld_value():
-    entities = [
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01",
-         "type": "CrowdFlowLidarZone",
-         "totalConcurrentMax": {"type": "Property", "value": 12}},
-    ]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        counts = load_lidar_zone_counts()
-    assert counts == {"Z01": 12}
+def _series(*rows, measure="totalConcurrentMax"):
+    """rows: (zone_id, "HH:MM" on 2026-08-12, value)."""
+    return pd.DataFrame([{"timestamp": f"2026-08-12T{at}:00Z", "device_id": _urn(zone_id),
+                          "measure_name": measure, "value": float(value)}
+                         for zone_id, at, value in rows])
 
 
-def test_reads_plain_keyvalues_value():
-    entities = [
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01", "type": "CrowdFlowLidarZone",
-         "totalConcurrentMax": 12},
-    ]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        counts = load_lidar_zone_counts()
-    assert counts == {"Z01": 12}
+def test_the_value_follows_the_time_series_hour_after_hour():
+    """REGRESSION. The broker only got the FIRST window of each zone - the CSV
+    importation writes there only when it creates the entity - so a LIDAR-only zone
+    stayed at that first value (a zero) while the time series kept moving."""
+    with patch(SERIES, return_value=_series(("Z01", "09:00", 0), ("Z01", "10:00", 4),
+                                            ("Z01", "11:00", 7))):
+        assert load_lidar_zone_counts(now=NOW) == {"Z01": 7}
 
 
-def test_zone_with_no_entity_is_simply_absent():
-    entities = [
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01", "type": "CrowdFlowLidarZone",
-         "totalConcurrentMax": 5},
-    ]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        counts = load_lidar_zone_counts()
-    assert "Z14" not in counts  # a real zone_id, just not in this response
+def test_asks_for_the_zones_with_a_lidar_and_their_concurrent_attribute():
+    with patch(SERIES, return_value=pd.DataFrame()) as series:
+        load_lidar_zone_counts(now=NOW)
+
+    kwargs = series.call_args.kwargs
+    expected = sorted(_urn(z) for z, zone in ZONES.items() if zone.lidar_ids)
+    assert kwargs["device_ids"] == expected
+    # Aforo (simultaneous), never totalCount (afluencia, cumulative).
+    assert kwargs["measure_ids"] == ["totalConcurrentMax"]
 
 
-def test_entity_id_not_matching_a_known_zone_is_skipped():
-    entities = [
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:not_a_real_zone", "type": "CrowdFlowLidarZone",
-         "totalConcurrentMax": 5},
-    ]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        counts = load_lidar_zone_counts()
-    assert counts == {}
+def test_a_zone_with_no_sample_in_the_window_is_simply_absent():
+    with patch(SERIES, return_value=_series(("Z01", "11:00", 5))):
+        assert load_lidar_zone_counts(now=NOW) == {"Z01": 5}
 
 
-def test_entity_with_no_usable_attribute_is_skipped():
-    entities = [
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01", "type": "CrowdFlowLidarZone"},
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z02", "type": "CrowdFlowLidarZone",
-         "totalConcurrentMax": {"type": "Property", "value": "not_a_number"}},
-    ]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        counts = load_lidar_zone_counts()
-    assert counts == {}
-
-
-def test_never_reads_totalcount_afluencia_instead_of_the_concurrent_one():
-    """aforo != afluencia (see lidar_estimation.py) - totalCount must not leak in
-    even if it is the only attribute present."""
-    entities = [
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01", "type": "CrowdFlowLidarZone",
-         "totalCount": 300},
-    ]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        counts = load_lidar_zone_counts()
-    assert counts == {}
-
-
-def test_custom_entity_type_and_attribute_are_honoured():
-    entities = [
-        {"id": "urn:ngsi-ld:OtroTipo:Z01", "type": "OtroTipo", "otroAtributo": 7},
-    ]
-    env = {**AETHER_ENV, "LIDAR_ZONE_ENTITY_TYPE": "OtroTipo",
-           "LIDAR_ZONE_CONCURRENT_ATTR": "otroAtributo"}
-    with patch.dict(os.environ, env), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)) as get:
-        counts = load_lidar_zone_counts()
-    assert counts == {"Z01": 7}
-    assert get.call_args.kwargs["params"]["types"] == "OtroTipo"
-
-
-def test_broker_unreachable_returns_empty_instead_of_raising():
-    """CrowdExtract already tolerates an empty lidar_zone_counts (falls back to
-    Smart Spot) - an unreachable broker must degrade, not crash the fusion run."""
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", side_effect=Exception("boom")):
-        counts = load_lidar_zone_counts()
-    assert counts == {}
-
-
-# --- Freshness. The broker serves the last value it was given for ever, so
-# --- without this a stopped upstream ETL is invisible.
-
-NOW = datetime(2026, 8, 12, 12, 0)
-
-
-def _entity(zone_id: str, value: int, observed_at: str = None) -> dict:
-    attr = {"type": "Property", "value": value}
-    if observed_at:
-        attr["observedAt"] = observed_at
-    return {"id": f"urn:ngsi-ld:CrowdFlowLidarZone:{zone_id}",
-            "type": "CrowdFlowLidarZone", "totalConcurrentMax": attr}
-
-
-def test_a_stale_reading_is_dropped_so_the_zone_falls_back_instead_of_freezing():
-    """The bug this prevents: the upstream ETL dies, the broker keeps serving its
-    last value, and the fusion publishes a frozen aforo as confidence='measured'."""
-    entities = [_entity("Z01", 12, "2026-08-12T11:55:00Z"),   # 5 min old
-                _entity("Z02", 99, "2026-08-11T12:00:00Z")]   # a day old
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        counts = load_lidar_zone_counts(now=NOW)
-    assert counts == {"Z01": 12}
+def test_a_stale_sample_is_dropped_so_the_zone_falls_back_instead_of_freezing():
+    """A stopped etl/ote must read as "no LIDAR reading", not as its last value."""
+    with patch(SERIES, return_value=_series(("Z01", "11:00", 12), ("Z02", "06:00", 99))):
+        assert load_lidar_zone_counts(now=NOW) == {"Z01": 12}
 
 
 def test_the_max_age_is_configurable_and_zero_disables_the_check():
-    entities = [_entity("Z01", 12, "2026-08-11T12:00:00Z")]
-    with patch.dict(os.environ, {**AETHER_ENV, "LIDAR_ZONE_MAX_AGE_MINUTES": "0"}), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        assert load_lidar_zone_counts(now=NOW) == {"Z01": 12}
+    with patch.dict(os.environ, {"LIDAR_ZONE_MAX_AGE_MINUTES": "0"}), \
+         patch(SERIES, return_value=_series(("Z02", "01:00", 99))):
+        assert load_lidar_zone_counts(now=NOW) == {"Z02": 99}
 
 
-def test_a_reading_with_no_timestamp_at_all_is_kept_rather_than_blanking_the_lidar_side():
-    """Whether the broker answers normalized or keyValues is still unconfirmed - a
-    keyValues payload carries no observedAt, and failing closed there would silently
-    disable the whole LIDAR half of the fusion."""
-    entities = [{"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01",
-                 "type": "CrowdFlowLidarZone", "totalConcurrentMax": 12}]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
-        assert load_lidar_zone_counts(now=NOW) == {"Z01": 12}
+def test_the_window_asked_for_covers_the_max_age_accepted():
+    with patch.dict(os.environ, {"LIDAR_ZONE_MAX_AGE_MINUTES": "360"}), \
+         patch(SERIES, return_value=pd.DataFrame()) as series:
+        load_lidar_zone_counts(now=NOW)
+    assert series.call_args.kwargs["start_date"] == "2026-08-12T06:05:00.000Z"
 
 
-def test_the_entity_level_timestamp_is_used_when_the_attribute_has_none():
-    entities = [{"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01", "type": "CrowdFlowLidarZone",
-                 "modifiedAt": "2026-08-11T12:00:00Z", "totalConcurrentMax": 12}]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
+def test_a_series_of_an_entity_that_is_not_a_known_zone_is_ignored():
+    rows = _series(("Z01", "11:00", 5))
+    rows.loc[len(rows)] = ["2026-08-12T11:00:00Z", _urn("ZXX"), "totalConcurrentMax", 3.0]
+    with patch(SERIES, return_value=rows):
+        assert load_lidar_zone_counts(now=NOW) == {"Z01": 5}
+
+
+def test_custom_entity_type_and_attribute_are_honoured():
+    env = {"LIDAR_ZONE_ENTITY_TYPE": "OtraZona", "LIDAR_ZONE_CONCURRENT_ATTR": "picoSimultaneo"}
+    rows = pd.DataFrame([{"timestamp": "2026-08-12T11:00:00Z", "device_id": _urn("Z01", "OtraZona"),
+                          "measure_name": "picoSimultaneo", "value": 8.0}])
+    with patch.dict(os.environ, env), patch(SERIES, return_value=rows) as series:
+        assert load_lidar_zone_counts(now=NOW) == {"Z01": 8}
+    assert _urn("Z01", "OtraZona") in series.call_args.kwargs["device_ids"]
+
+
+def test_a_platform_error_leaves_the_lidar_side_empty_instead_of_raising():
+    with patch(SERIES, side_effect=RuntimeError("aether down")):
         assert load_lidar_zone_counts(now=NOW) == {}
 
 
-def test_readings_carry_when_they_were_taken_for_the_isstale_watchdog():
-    entities = [_entity("Z01", 12, "2026-08-12T11:55:00Z")]
-    with patch.dict(os.environ, AETHER_ENV), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=_response(entities)):
+def test_without_any_zone_with_a_lidar_nothing_is_asked():
+    with patch.object(lidar_zone_history, "zone_urns", return_value={}), \
+         patch(SERIES) as series:
+        assert load_lidar_zone_counts(now=NOW) == {}
+    series.assert_not_called()
+
+
+def test_readings_carry_when_they_were_taken():
+    with patch(SERIES, return_value=_series(("Z01", "11:00", 12))):
         readings = load_lidar_zone_readings(now=NOW)
-    assert readings["Z01"]["value"] == 12
-    assert readings["Z01"]["observed_at"] == datetime(2026, 8, 12, 11, 55)
+    assert readings["Z01"] == {"value": 12, "observed_at": datetime(2026, 8, 12, 11, 0)}

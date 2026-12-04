@@ -12,7 +12,7 @@ same side - a run half synthetic and half real would fuse two unrelated worlds:
     device, plus a synthetic LIDAR count per zone. No real sensors involved.
   - "real" (default): both read the platform. Smart Spot from `CrowdFlowObserved`
     (helpers/smartspot_history), LIDAR from `CrowdFlowLidarZone`
-    (helpers/lidar_zone_history), each as the CURRENT reading per device/zone.
+    (helpers/lidar_zone_history), each as the freshest hour of its time series.
     A device or zone with no reading this window is simply absent, and
     lidar_estimation.py already treats that as "no signal from this side".
 

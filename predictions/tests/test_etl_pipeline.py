@@ -4,6 +4,8 @@ import shutil
 import tempfile
 from unittest.mock import patch, MagicMock
 
+import pandas as pd
+
 from crowd_predictions.etl.crowd.extract import CrowdExtract
 from crowd_predictions.etl.crowd.transform import CrowdTransform
 from crowd_predictions.helpers import uploader
@@ -25,22 +27,20 @@ def test_extract_synthetic_respects_enable_flags():
         assert extractor.smartspot_counts == {}
 
 
-def test_extract_real_lidar_reads_from_the_broker():
-    """DATA_SOURCE=real, LIDAR side: helpers/lidar_zone_history.py, not the old
-    always-empty stub."""
-    entities = [
-        {"id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01", "type": "CrowdFlowLidarZone",
-         "totalConcurrentMax": 9},
-    ]
-    response = MagicMock()
-    response.status_code = 200
-    response.json.return_value = entities
-    response.raise_for_status.return_value = None
+def test_extract_real_lidar_reads_the_time_series():
+    """DATA_SOURCE=real, LIDAR side: helpers/lidar_zone_history.py, from the time series
+    and not the broker, which only ever holds the first window of each zone."""
+    from datetime import datetime, timedelta, timezone
+
+    recent = (datetime.now(timezone.utc) - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    series = pd.DataFrame([{"timestamp": recent, "device_id": "urn:ngsi-ld:CrowdFlowLidarZone:Z01",
+                            "measure_name": "totalConcurrentMax", "value": 9.0}])
 
     env = {"ENABLE_SMARTSPOT": "false", "ENABLE_LIDAR": "true", "DATA_SOURCE": "real",
            "AETHER_LINK_URL": "https://aether.example", "FIWARE_TENANT": "demo_tenant"}
     with patch.dict(os.environ, env), \
-         patch("crowd_predictions.helpers.aether.requests.get", return_value=response):
+         patch("crowd_predictions.helpers.aether.get_time_series_as_dataframe",
+               return_value=series):
         extractor = CrowdExtract()
         assert extractor.extract() is True
     assert extractor.lidar_zone_counts == {"Z01": 9}
