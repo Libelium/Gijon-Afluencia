@@ -339,8 +339,9 @@ Lo que trae ya resuelto:
 
 - La reescritura a `index.html` de la sección 5.1 y el par de reglas de caché.
 - gzip, y `Cache-Control: no-store` sobre `config.js`.
-- Cabeceras de seguridad: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y
-  `Permissions-Policy`.
+- Cabeceras de seguridad: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+  `Permissions-Policy`, HSTS y una `Content-Security-Policy` generada en el arranque con las URL del
+  entorno (sección 7).
 - La generación de `config.js` en el arranque (sección 2).
 - **Ejecución sin privilegios**: el proceso corre como el usuario `nginx`, y por eso escucha en el
   **puerto 8080** —un usuario que no es root no puede abrir puertos por debajo de 1024—. El pid y
@@ -395,7 +396,7 @@ docker run -d --name pid-gijon -p 8080:8080 \
 ```
 
 No necesita montajes ni capacidades adicionales: escucha en 8080 sin ser root, y escribe
-únicamente `config.js` y su propio pid.
+únicamente `config.js`, la política de contenido y su propio pid.
 
 Comprobaciones inmediatas:
 
@@ -406,8 +407,9 @@ docker inspect --format '{{.State.Health.Status}}' pid-gijon   # healthy
 ```
 
 El contenedor **no termina la conexión TLS ni redirige de HTTP a HTTPS**: eso es del proxy inverso o
-del balanceador que va delante, que es también donde se ponen `Strict-Transport-Security` y la
-`Content-Security-Policy` (sección 7), porque ambas dependen del dominio público.
+del balanceador que va delante. Las cabeceras `Strict-Transport-Security` y
+`Content-Security-Policy`, en cambio, sí las pone la imagen (sección 7): el proxy las deja pasar y
+no tiene que añadirlas.
 
 Se puede ejecutar con la raíz de solo lectura, y entonces sí hace falta un montaje en memoria para
 el pid y los temporales de nginx:
@@ -421,7 +423,9 @@ docker run -d --name pid-gijon -p 8080:8080 \
 
 Con la raíz de solo lectura el entrypoint no puede escribir `config.js`: **avisa por el registro y
 arranca igualmente** con la configuración incrustada. Es decir, se renuncia a la configuración en
-tiempo de ejecución; hay que elegir una cosa o la otra.
+tiempo de ejecución; hay que elegir una cosa o la otra. Tampoco genera la `Content-Security-Policy`,
+porque las URL del entorno ya no serían las que usa la aplicación: en ese modo la pone el proxy
+(sección 7).
 
 ### 6.4 En local, con Compose
 
@@ -438,22 +442,38 @@ la aplicación no pasará del inicio de sesión.
 
 ---
 
-## 7. Cabeceras recomendadas
+## 7. Cabeceras de seguridad
 
-La imagen ya pone las cabeceras que no dependen del dominio. Las dos que sí dependen —**HSTS** y
-**`Content-Security-Policy`**— las pone **quien opera el despliegue**, en el terminador TLS.
+La imagen las pone todas: las cuatro fijas de la sección 6, **HSTS** y la
+**`Content-Security-Policy`**. El proxy que termina el TLS deja pasar las cabeceras de la respuesta,
+así que **no tiene que añadirlas**; si lo hace, salen duplicadas.
 
-```nginx
-add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://*.tile.openstreetmap.org; connect-src 'self' https://api.mi-dominio.es https://auth.mi-dominio.es; frame-ancestors 'none'; base-uri 'self'" always;
+HSTS es fija: `max-age=31536000; includeSubDomains`. Sobre HTTP el navegador la ignora, así que en
+local no estorba.
+
+La CSP depende de las URL de cada despliegue, y por eso **la escribe el entrypoint en cada
+arranque** con los mismos valores que `config.js`, en `/var/cache/nginx/csp.conf`, que incluye
+[`security-headers.conf`](../deploy/security-headers.conf). El registro del contenedor muestra la
+política generada. Con `API_BASE_URL=https://api.mi-dominio.es`,
+`OIDC_URL=https://auth.mi-dominio.es` y las teselas por defecto queda:
+
 ```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://*.tile.openstreetmap.org; connect-src 'self' https://api.mi-dominio.es https://auth.mi-dominio.es; frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+```
+
+No se genera si falta `API_BASE_URL` u `OIDC_URL`, o si no son URL absolutas: una política sin la
+API o sin el proveedor de identidad bloquearía la aplicación entera, y el entrypoint lo avisa en el
+registro. Cuando la imagen no la pone —raíz de solo lectura, o `dist/` servido sin contenedor
+(sección 5)—, la tiene que poner el proxy con este mismo valor.
 
 Notas sobre la política de contenido, porque una CSP mal ajustada rompe la aplicación en silencio:
 
-- `connect-src` tiene que incluir **la API y el proveedor de identidad**. Si falta uno, no hay datos
-  o no hay inicio de sesión.
-- `img-src` tiene que incluir **el proveedor de teselas** (y `data:` para los iconos del mapa). Si
-  falta, el mapa sale gris.
+- `connect-src` lleva **la API y el proveedor de identidad**. Si falta uno, no hay datos o no hay
+  inicio de sesión.
+- `img-src` lleva **el proveedor de teselas**: `MAP_TILES_URL` (OpenStreetMap si no se define) y
+  `MAP_TILES_URL_DARK` si la hay, más `data:`, que usan los iconos del mapa y los logotipos. Un
+  proveedor incrustado solo al compilar no lo conoce el entrypoint: pásalo también en el entorno del
+  contenedor, o el mapa saldrá gris.
 - `style-src 'unsafe-inline'` hace falta hoy porque Vuetify inserta estilos en línea al aplicar el
   tema. Es la única concesión de la lista, y conviene revisarla cuando el framework permita
   prescindir de ella.
@@ -489,8 +509,9 @@ Si el despliegue es la imagen de contenedor, además:
 11. `curl -s https://mi-dominio.es/config.js` debe mostrar los valores del entorno, y la respuesta
     llevar `Cache-Control: no-store`.
 12. `docker logs <nombre>` no debe contener ningún `AVISO:` del entrypoint.
-13. `curl -sI https://mi-dominio.es/` debe traer las cuatro cabeceras de seguridad y
-    `Cache-Control: no-cache`; un fragmento de `/assets/` debe traer `immutable`.
+13. `curl -sI https://mi-dominio.es/` debe traer las cabeceras de seguridad, con
+    `Strict-Transport-Security` y `Content-Security-Policy`, y `Cache-Control: no-cache`; un
+    fragmento de `/assets/` debe traer `immutable`.
 
 ---
 

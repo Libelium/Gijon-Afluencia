@@ -396,6 +396,15 @@ manifiesto (`pyproject.toml`, `composer.json`); la versión de esta página es l
   tener que pulsar «Ver dónde hay datos». Mover el mapa a mano a una zona vacía sigue sin
   recolocarlo.
 
+### Seguridad
+
+- **El frontend envía HSTS y `Content-Security-Policy`.** Hasta ahora se dejaban al proxy que
+  termina el TLS, porque dependen de las URL de cada despliegue. Pero el contenedor ya las conoce
+  (las escribe en `config.js`), y el proxy deja pasar las cabeceras de la aplicación, como ya
+  hacían la API y Keycloak con HSTS. La política se genera en cada arranque con los orígenes de la
+  API, del proveedor de identidad y de las teselas. Si falta la API o el proveedor de identidad no
+  se envía, porque bloquearía la aplicación entera, y el registro lo avisa.
+
 ## [2.0.0] — 2026-09-04
 
 Se añade el motor de evaluación de alarmas, que la API publicaba sin que nadie lo ejecutase. Por lo
