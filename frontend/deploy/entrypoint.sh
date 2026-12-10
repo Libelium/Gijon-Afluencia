@@ -1,7 +1,8 @@
 #!/bin/sh
 #
 # Escribe /usr/share/nginx/html/config.js con la configuracion tomada de las variables de
-# entorno del contenedor, y despues arranca nginx.
+# entorno del contenedor, y con esas mismas URL la Content-Security-Policy que sirve nginx.
+# Despues arranca nginx.
 #
 # Por que existe: las variables VITE_* se incrustan en el paquete al compilar, asi que una
 # imagen construida para preproduccion no vale para produccion. Este fichero rompe esa
@@ -86,6 +87,43 @@ if [ "$COUNT" -eq 0 ]; then
   log 'La aplicacion usara los valores incrustados al compilar la imagen.'
 else
   log "config.js generado con $COUNT clave(s)."
+fi
+
+conf() {
+  v=$(read_var "VITE_$1")
+  [ -n "$v" ] || v=$(read_var "$1")
+  printf '%s' "$v"
+}
+
+# Esquema y host de una URL; el {s} de las teselas pasa a comodin. Solo deja pasar caracteres de
+# un nombre de dominio, para que un valor raro no pueda romper la configuracion de nginx.
+origin() {
+  printf '%s' "$1" | sed -nE 's#^(https?://[A-Za-z0-9._{}:-]+).*#\1#p' | sed 's/{[^}]*}/*/g'
+}
+
+CSP_FILE="${CSP_FILE:-/var/cache/nginx/csp.conf}"
+rm -f "$CSP_FILE" 2>/dev/null || true
+API=$(origin "$(conf API_BASE_URL)")
+OIDC=$(origin "$(conf OIDC_URL)")
+TILES=$(conf MAP_TILES_URL)
+# El mismo valor por defecto que la aplicacion (src/lib/mapConfig.ts).
+[ -n "$TILES" ] || TILES='https://{s}.tile.openstreetmap.org/'
+IMG=$(origin "$TILES")
+DARK=$(origin "$(conf MAP_TILES_URL_DARK)")
+[ -z "$DARK" ] || IMG="$IMG $DARK"
+
+# Sin la API o sin Keycloak la politica bloquearia la aplicacion entera: mejor no enviarla.
+if [ -n "$API" ] && [ -n "$OIDC" ]; then
+  POLICY="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+  POLICY="$POLICY; img-src 'self' data: $IMG; connect-src 'self' $API $OIDC"
+  POLICY="$POLICY; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+  if printf 'add_header Content-Security-Policy "%s" always;\n' "$POLICY" 2>/dev/null >"$CSP_FILE"; then
+    log "Content-Security-Policy: $POLICY"
+  else
+    log "AVISO: no se puede escribir $CSP_FILE; se sirve sin Content-Security-Policy."
+  fi
+else
+  log 'AVISO: sin API_BASE_URL u OIDC_URL absolutas no se genera la Content-Security-Policy.'
 fi
 
 exec "$@"
