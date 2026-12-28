@@ -88,11 +88,16 @@
         </#list>
     </#if>
     <script type="module">
-        import { checkCookiesAndSetTimer } from "${url.resourcesPath}/js/authChecker.js";
+        import { startSessionPolling, checkAuthSession } from "${url.resourcesPath}/js/authChecker.js";
 
-        checkCookiesAndSetTimer(
+        startSessionPolling(
           "${url.ssoLoginInOtherTabsUrl?no_esc}"
         );
+        <#if authenticationSession??>
+        checkAuthSession(
+          "${authenticationSession.authSessionIdHash}"
+        );
+        </#if>
     </script>
 </head>
 

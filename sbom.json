@@ -7209,8 +7209,8 @@
     {
       "type": "application",
       "name": "keycloak",
-      "version": "25.0",
-      "purl": "pkg:oci/keycloak@25.0",
+      "version": "26.8.4",
+      "purl": "pkg:oci/keycloak@26.8.4",
       "properties": [
         {
           "name": "pid-gijon:component",

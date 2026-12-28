@@ -36,7 +36,7 @@
                                         />
                                         <button                                                 
                                             type="button"
-                                            aria-controls="password" 
+                                            aria-controls="password-new" 
                                             data-password-toggle
                                             data-icon-show="${properties.kcFormPasswordVisibilityIconShow!}" 
                                             data-icon-hide="${properties.kcFormPasswordVisibilityIconHide!}"
@@ -65,7 +65,7 @@
                                         />
                                         <button                                                 
                                             type="button"
-                                            aria-controls="password" 
+                                            aria-controls="password-confirm" 
                                             data-password-toggle
                                             data-icon-show="${properties.kcFormPasswordVisibilityIconShow!}" 
                                             data-icon-hide="${properties.kcFormPasswordVisibilityIconHide!}"

@@ -8,7 +8,7 @@ integración: aquí se define quién puede autenticarse, con qué clientes y con
 
 | | |
 | --- | --- |
-| Base | `quay.io/keycloak/keycloak:25.0` |
+| Base | `quay.io/keycloak/keycloak:26.8.4` |
 | Realm | se importa desde `realm.json` en el primer arranque |
 | Temas | `pidtheme` (login + correo) |
 | Base de datos | PostgreSQL 16 (el `docker-compose.yml` levanta la suya) |

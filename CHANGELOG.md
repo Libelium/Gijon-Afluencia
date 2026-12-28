@@ -207,6 +207,18 @@ manifiesto (`pyproject.toml`, `composer.json`); la versión de esta página es l
 
 ### Cambiado
 
+- **Keycloak 26.8.4.** La imagen pasa de la 25.0.0 a la 26.8.4, que corrige las
+  CVE-2026-127227 y CVE-2026-114461. Con ella:
+  - Deja de activarse `token-exchange`, que nada usaba. **Al actualizar hay que quitar
+    `KC_FEATURES` de los valores del entorno**: si sigue, Keycloak no arranca.
+  - La API de administración exige el scope `kc-admin-api`. `deploy/kc-postinstall.sh` se lo
+    asigna a `change-password-client`; en una instalación existente hay que asignárselo tras
+    actualizar, o web-back recibe 401 al crear usuarios y al aplicar el segundo factor.
+  - El tema de login usa la comprobación de sesión de la 26 y la pantalla de consentimiento
+    sus campos nuevos. El botón de ver la contraseña funciona también al cambiarla.
+  - Al actualizar, Keycloak migra su base de datos y no admite volver a la 25: hay que hacer
+    una copia antes.
+
 - **Con acceso de «Edición» se puede cambiar el nombre de las entidades y el aforo de las zonas.**
   Hasta ahora solo podía quien administra, aunque la ficha también enseñaba «Renombrar» a los
   editores y luego les negaba el permiso. Un permiso nuevo, `data_sources.entities.update_info`,

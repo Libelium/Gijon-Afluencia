@@ -44,7 +44,7 @@ echo "Login parallax image: ${KC_BRAND_LOGIN_IMAGE:-<none, using the bundled log
 #  - KC_FRONTEND_REDIRECT_URIS   : those callbacks, if the default is not enough
 #  - KC_FRONTEND_WEB_ORIGINS     : CORS origins for that client, default: KC_FRONTEND_URL
 #  - KC_SMTP_*                   : mail server for the MFA code and password resets (see below)
-REALM_FILE=/opt/keycloak/data/import/realm.json
+REALM_FILE=/opt/keycloak/data/import/pid-gijon-realm.json
 LARAVEL_BACKEND_SECRET_SED=$(printf '%s' "${KC_LARAVEL_BACKEND_SECRET}" | sed -e 's/[&|\\]/\\&/g')
 REALM_MANAGEMENT_SECRET_SED=$(printf '%s' "${KC_REALM_MANAGEMENT_SECRET}" | sed -e 's/[&|\\]/\\&/g')
 sed -i "s|__KC_LARAVEL_BACKEND_SECRET__|${LARAVEL_BACKEND_SECRET_SED}|g" "$REALM_FILE"
