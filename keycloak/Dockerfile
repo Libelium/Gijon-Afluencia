@@ -10,8 +10,8 @@ WORKDIR /build
 
 # Third-party MFA-by-e-mail authenticator, built from source.
 #
-# MFA_AUTHENTICATOR_COMMIT is the exact commit that gets built — the last one compatible
-# with Keycloak 25.x.x. `git checkout <sha>` already fixes the tree, and the rev-parse
+# MFA_AUTHENTICATOR_COMMIT is the exact commit that gets built — the one checked against
+# this Keycloak version. `git checkout <sha>` already fixes the tree, and the rev-parse
 # check right after makes that explicit and fails the build if the clone did not land on
 # it (a moved branch, a mirror, a shallow clone).
 ARG MFA_AUTHENTICATOR_COMMIT=7dbcdf70d1dc862d49e567b46e66671dfaa7dff9
@@ -53,11 +53,10 @@ RUN mkdir -p /licences \
        done; true
 
 
-FROM quay.io/keycloak/keycloak:25.0.0@sha256:1052ebec7bfbbdc52240cc4643616fbf3a74199b124bdd884531ede08f6ff4a5 AS builder
+FROM quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165 AS builder
 
 ENV KC_HEALTH_ENABLED=true
 ENV KC_METRICS_ENABLED=true
-ENV KC_FEATURES=token-exchange
 ENV KC_DB=postgres
 
 COPY --from=ext-builder /build/target/*.jar /opt/keycloak/providers/
@@ -76,7 +75,7 @@ RUN dnf install --installroot /mnt/rootfs curl --releasever 9 --setopt install_w
 # Final image. SAME version and digest as the builder stage above: they used to differ
 # (25.0.0 vs the floating 25.0), so the image that built the providers and the image that
 # ran them were not guaranteed to be the same Keycloak.
-FROM quay.io/keycloak/keycloak:25.0.0@sha256:1052ebec7bfbbdc52240cc4643616fbf3a74199b124bdd884531ede08f6ff4a5
+FROM quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
 COPY --from=builder /opt/keycloak/ /opt/keycloak/
 COPY --from=ubi-micro-build /mnt/rootfs /
 
@@ -84,7 +83,8 @@ COPY --from=ubi-micro-build /mnt/rootfs /
 COPY --from=ext-builder /licences/ /opt/keycloak/licences/
 
 COPY ./pidtheme /opt/keycloak/themes/pidtheme
-COPY realm.json /opt/keycloak/data/import/realm.json
+# Keycloak 26 refuses to import a realm file not named after its realm
+COPY realm.json /opt/keycloak/data/import/pid-gijon-realm.json
 COPY change-password-client.json /opt/keycloak/data/import/client/change-password-client.json
 
 # Group-writable so the bootstrap's `sed -i` (env-placeholder substitution at runtime,
@@ -94,7 +94,7 @@ RUN chmod -R g+rwX /opt/keycloak/data/import /opt/keycloak/themes/pidtheme
 USER 1000
 
 # This command runs Keycloak in production mode and
-# imports the realm configuration from the /opt/keycloak/data/import/realm.json file
+# imports the realm configuration from the /opt/keycloak/data/import/pid-gijon-realm.json file
 # REF: https://www.keycloak.org/server/importExport
 COPY --chmod=755 ./bootstrap-keycloak-backend.sh /opt/keycloak/docker-entrypoint.d/bootstrap-keycloak-backend.sh
 

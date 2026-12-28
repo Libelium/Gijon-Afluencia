@@ -102,13 +102,13 @@ situaciones distintas, y conviene no confundirlas:
   incluye: se descargan de sus registros públicos al construir o al desplegar. Es el caso de todos
   los de la tabla salvo el siguiente.
 - **Se construye una imagen derivada.** La imagen de Keycloak **se construye en este repositorio**
-  (`keycloak/Dockerfile`) partiendo de `quay.io/keycloak/keycloak:25.0` y añadiéndole la extensión
+  (`keycloak/Dockerfile`) partiendo de `quay.io/keycloak/keycloak:26.8.4` y añadiéndole la extensión
   de segundo factor por correo que se indica más abajo. El resultado es obra derivada de software
   Apache-2.0 y se redistribuye conservando esa licencia y sus avisos.
 
 | Componente | Versión | Procedencia |
 | --- | --- | --- |
-| Keycloak | 25.0 | `quay.io/keycloak/keycloak` — Apache-2.0 |
+| Keycloak | 26.8.4 | `quay.io/keycloak/keycloak` — Apache-2.0 |
 | Orion-LD (context broker) | 1.4.0 | `quay.io/fiware/orion-ld` — FIWARE, AGPL-3.0 |
 | IoT Agent JSON | 3.3.0 | `quay.io/fiware/iotagent-json` — FIWARE, AGPL-3.0 |
 | MongoDB | 5.0 | `mongo` — SSPL-1.0 |

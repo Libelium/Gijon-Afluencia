@@ -61,6 +61,13 @@ kubectl -n "$NS" exec -i deploy/keycloak -- bash -c '
     $KC create clients -r master -f -
     echo "     creado"
   fi
+  # Desde Keycloak 26.8.2 la API de administración rechaza (401) un token sin este scope
+  CID=$($KC get clients -r master -q clientId=change-password-client --fields id --format csv --noquotes)
+  SID=$($KC get client-scopes -r master --fields id,name --format csv --noquotes | grep ",kc-admin-api$" | cut -d, -f1)
+  if [ -n "$SID" ]; then
+    $KC update "clients/$CID/default-client-scopes/$SID" -r master
+    echo "     scope kc-admin-api asignado"
+  fi
 ' < "$KCCLIENT"
 
 echo "3/4  Obteniendo el secreto de laravel-backend y la clave pública del realm..."

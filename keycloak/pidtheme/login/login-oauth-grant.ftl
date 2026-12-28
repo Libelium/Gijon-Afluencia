@@ -36,10 +36,10 @@
                                 <li style="display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee;">
                                     <span style="color: var(--kc-bg-color-start); font-size: 1.1em;">&#10003;</span>
                                     <span>
-                                        <#if !clientScope.dynamicScopeParameter??>
+                                        <#if !clientScope.parameterizedScopeParameter??>
                                             ${advancedMsg(clientScope.consentScreenText)}
                                         <#else>
-                                            ${advancedMsg(clientScope.consentScreenText)}: <strong>${clientScope.dynamicScopeParameter}</strong>
+                                            ${advancedMsg(clientScope.consentScreenText)}: <strong>${clientScope.parameterizedScopeParameter}</strong>
                                         </#if>
                                     </span>
                                 </li>
@@ -67,7 +67,7 @@
                     </#if>
 
                     <form action="${url.oauthAction}" method="POST">
-                        <input type="hidden" name="code" value="${oauth.code}">
+                        <input type="hidden" name="session_code" value="${oauth.code}">
                         <div class="v-row">
                             <div class="v-col-12" style="display: flex; gap: 12px; margin-top: 8px;">
                                 <button
